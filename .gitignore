@@ -1,0 +1,27 @@
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.next/
+.env
+*.log
+dist/
+build/
+tsconfig.tsbuildinfo
+*.egg-info/
+out/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+pgdata/
+
+# Local / generated artifacts (too large for GitHub; keep on disk)
+TelCortex AI/backend/telcoops.db
+TelCortex AI/frontend.zip
+
+# Media files
+*.mp4
+*.mov
+*.avi
+*.mkv

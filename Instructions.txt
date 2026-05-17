@@ -1,0 +1,35 @@
+
+Instructions to Run — TelCortex AI
+
+Prerequisites
+
+Tool          Version
+Python          3.10+
+Node.js         18+
+npm              9+
+
+1. Clone / Download the Project
+
+TelCortex AI/
+├──TelCortex AI/ 
+  ├── backend/
+  ├── frontend/
+  └── package.json   ← root (already created)
+
+2. Backend Setup
+
+cd "TelCortex AI/backend"
+pip install -r requirements.txt
+
+Run Separately
+
+Terminal 1 — Backend:
+
+cd "TelCortex AI/backend"
+python wsgi.py
+
+
+Terminal 2 — Frontend:
+
+cd "TelCortex AI/frontend"
+npm run dev 
