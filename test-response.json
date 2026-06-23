@@ -1,0 +1,191 @@
+{
+  "data": {
+    "analytics_summary": {
+      "affected_customers": 29,
+      "agent_summaries": {
+        "churn_prediction": {
+          "avg_risk": 13.3,
+          "critical": 0,
+          "high_risk": 0,
+          "top_findings": [],
+          "total": 80
+        },
+        "customer_experience": {
+          "avg_risk": 30.3,
+          "critical": 15,
+          "high_risk": 28,
+          "top_findings": [
+            "Poor service quality (1.19/5.0) - customer dissatisfied",
+            "Dropped call (89s) - direct negative impact on satisfaction",
+            "Weak signal (-95.3dBm) correlated with poor quality - coverage gap likely"
+          ],
+          "total": 80
+        },
+        "fraud_detection": {
+          "avg_risk": 5.0,
+          "critical": 0,
+          "high_risk": 2,
+          "top_findings": [],
+          "total": 80
+        },
+        "network_anomaly": {
+          "avg_risk": 29.8,
+          "critical": 20,
+          "high_risk": 24,
+          "top_findings": [
+            "Weak signal: -95.3dBm on tower TWR-004",
+            "Critical call quality score: 1.19/5.0",
+            "Call dropped after 89s on tower TWR-004"
+          ],
+          "total": 80
+        },
+        "qos_monitor": {
+          "avg_risk": 35.9,
+          "critical": 21,
+          "high_risk": 25,
+          "top_findings": [
+            "Critical call quality (0.52/5.0)",
+            "Weak signal (-109.4dBm) degrading quality on tower TWR-001",
+            "Correlated signal and quality degradation \u2014 infrastructure issue likely"
+          ],
+          "total": 80
+        },
+        "revenue_leakage": {
+          "avg_risk": 5.3,
+          "critical": 0,
+          "high_risk": 0,
+          "top_findings": [],
+          "total": 80
+        }
+      },
+      "batch_id": "demo-bsnl_india-7896de729e",
+      "churn_risk_high_count": 0,
+      "critical_findings": [
+        {
+          "agent": "network_anomaly",
+          "finding": "Critical signal strength: -102.1dBm on tower TWR-002",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Critical call quality score: 1.28/5.0",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Call dropped after 120s on tower TWR-002",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Multiple concurrent anomaly indicators \u2014 possible tower malfunction",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Critical signal strength: -102.4dBm on tower TWR-005",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Critical call quality score: 0.82/5.0",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Call dropped after 99s on tower TWR-005",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "network_anomaly",
+          "finding": "Very low data throughput: 0.22 Mbps",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "qos_monitor",
+          "finding": "Critical call quality (0.82/5.0)",
+          "risk_score": 100.0
+        },
+        {
+          "agent": "qos_monitor",
+          "finding": "Weak signal (-102.4dBm) degrading quality on tower TWR-005",
+          "risk_score": 100.0
+        }
+      ],
+      "cx_incidents": 29,
+      "estimated_revenue_at_risk": 0.0,
+      "fraud_cases": 3,
+      "high_risk_subscribers": 30,
+      "network_incidents": 31,
+      "qos_violations": 41,
+      "revenue_leakage_events": 11,
+      "severity_breakdown": {
+        "critical": 56,
+        "high": 23,
+        "low": 340,
+        "medium": 61
+      },
+      "top_recommended_actions": [
+        "Continue standard monitoring",
+        "No revenue discrepancy detected",
+        "Continue standard engagement",
+        "No immediate action required",
+        "Evaluate coverage enhancement options",
+        "Service quality within acceptable parameters",
+        "Continue standard service monitoring",
+        "Proactive outreach recommended to prevent churn"
+      ],
+      "total_cdrs_processed": 80
+    },
+    "business_outcomes": {
+      "actions_triggered": 642,
+      "revenue_protected": 3514.56,
+      "tickets_created": 79
+    },
+    "executive_decision": {
+      "ai_confidence_score": 0.0,
+      "analysis_engine": "openrouter",
+      "batch_id": "demo-bsnl_india-7896de729e",
+      "business_impact": "Unable to generate automated business impact assessment. Proceed with manual review of flagged CDRs and alerts.",
+      "customer_impact": {
+        "affected_subscribers": 0,
+        "churn_risk_high": 0,
+        "cx_score_avg": 0,
+        "high_value_at_risk": 0
+      },
+      "executive_actions": [
+        "Review rule-based agent findings in the alerts dashboard"
+      ],
+      "executive_summary": "AI Decision Engine is temporarily unavailable. Rule-based analytics completed successfully -- see agent findings for details. Manual review of high-risk alerts is recommended.",
+      "priority": "medium",
+      "priority_matrix": {
+        "critical": [],
+        "high": [],
+        "low": [],
+        "medium": []
+      },
+      "recommended_actions": [
+        {
+          "action": "Review all critical and high-severity alerts manually",
+          "owner": "NOC",
+          "priority": 1,
+          "timeline": "Immediate"
+        }
+      ],
+      "revenue_risk": {
+        "churn_arpu_at_risk_inr": 0,
+        "fraud_exposure_inr": 0,
+        "leakage_exposure_inr": 0,
+        "sla_penalty_risk_inr": 0,
+        "total_at_risk_inr": 0
+      },
+      "root_causes": [
+        "AI analysis unavailable -- review individual agent findings",
+        "Engine error: Client error '429 Too Many Requests' for url 'https://openrouter.ai/api/v1/chat/completions'\nFor more information check:"
+      ],
+      "total_cdrs_analyzed": 80
+    }
+  },
+  "message": "success",
+  "status": "ok"
+}

@@ -36,6 +36,11 @@ MICRO_BATCH_SIZE = 100
 PROGRESS_EVERY = 25
 MAX_AGENT_WORKERS = 4
 
+# Churn scoring runs every N completed batches per operator to keep ML scores fresh.
+# Set to 0 to disable. Configurable via CHURN_SCORE_EVERY_N_BATCHES env var.
+_CHURN_SCORE_EVERY_N = 5
+_batch_counters: dict[str, int] = {}  # {operator_id: completed_batch_count}
+
 
 def _active_registry():
     """Return the AGENT_REGISTRY filtered to only enabled agents."""
@@ -47,11 +52,21 @@ def _active_registry():
     return active
 
 
-def _run_single_agent(agent_type, agent_class, cdr_data, profile=None):
-    """Run one agent on one CDR dict. Pure computation, no DB access."""
+def _run_single_agent(agent_type, agent_class, cdr_data, profile=None, app=None):
+    """Run one agent on one CDR dict using fast rule-based analysis.
+
+    Per-CDR processing stays rule-based for real-time streaming performance.
+    Ollama/LLM analysis runs once per completed batch via the AI Decision Engine.
+    Each ThreadPoolExecutor worker receives the Flask `app` object so it can push
+    its own application context.
+    """
     try:
         agent = agent_class()
-        analysis = agent.analyze(cdr_data, profile=profile)
+        if app is not None:
+            with app.app_context():
+                analysis = agent.analyze(cdr_data, profile=profile, use_llm=False)
+        else:
+            analysis = agent.analyze(cdr_data, profile=profile, use_llm=False)
         return agent_type, analysis, None
     except Exception as e:
         return agent_type, None, e
@@ -135,10 +150,17 @@ def _process_cdr_fast(cdr_data, cdr_id, batch_id, use_threads, profile=None, tow
         # fraud/churn/revenue default to 1 in _build_alert
         return None
 
+    # Capture the real Flask app object before entering the thread pool so each
+    # worker thread can push its own app context (required for current_app / LLM).
+    try:
+        _flask_app = current_app._get_current_object()
+    except RuntimeError:
+        _flask_app = None
+
     if use_threads:
         with ThreadPoolExecutor(max_workers=MAX_AGENT_WORKERS) as pool:
             futures = {
-                pool.submit(_run_single_agent, atype, aclass, cdr_data, profile): atype
+                pool.submit(_run_single_agent, atype, aclass, cdr_data, profile, _flask_app): atype
                 for atype, aclass in registry.items()
             }
             for future in as_completed(futures):
@@ -158,7 +180,7 @@ def _process_cdr_fast(cdr_data, cdr_id, batch_id, use_threads, profile=None, tow
         for agent_type, agent_class in registry.items():
             try:
                 agent = agent_class()
-                analysis = agent.analyze(cdr_data, profile=profile)
+                analysis = agent.analyze(cdr_data, profile=profile, use_llm=False)
                 agent_results.append(_make_result_dict(cdr_id, agent_type, batch_id, analysis=analysis, operator_id=oid))
                 if analysis.get("risk_score", 0) >= SEVERITY_THRESHOLDS["medium"]:
                     alerts.append(_build_alert(
@@ -182,6 +204,7 @@ def _make_result_dict(cdr_id, agent_type, batch_id, analysis=None, error=None, o
             batch_id=batch_id,
             raw_analysis=str(error),
             operator_id=operator_id,
+            engine="error",
         )
     return AgentResult(
         cdr_id=cdr_id,
@@ -195,6 +218,10 @@ def _make_result_dict(cdr_id, agent_type, batch_id, analysis=None, error=None, o
         raw_analysis=str(analysis),
         batch_id=batch_id,
         operator_id=operator_id,
+        engine=analysis.get("engine", "rule_based"),
+        fallback_reason=analysis.get("fallback_reason"),
+        llm_latency_ms=analysis.get("llm_latency_ms", 0),
+        rule_latency_ms=analysis.get("rule_latency_ms", 0),
     )
 
 
@@ -210,7 +237,7 @@ def process_cdr_record(cdr_id: int, batch_id: Optional[str] = None) -> dict:
         cdr_data.get("caller_number", ""),
         cdr_data.get("operator_id") or "default",
     )
-    use_threads = bool(current_app.config.get("GROQ_API_KEY", ""))
+    use_threads = True  # Always run agents in parallel; LLM-first logic is inside each agent
     agent_results, alerts = _process_cdr_fast(cdr_data, cdr_id, batch_id, use_threads, profile=profile)
 
     risk_scores = [ar.risk_score for ar in agent_results if ar.status == "completed" and ar.risk_score]
@@ -232,7 +259,8 @@ def process_cdr_record(cdr_id: int, batch_id: Optional[str] = None) -> dict:
                 "batch_id": batch_id,
                 "risk_score": ar.risk_score,
                 "findings_count": len(ar.findings) if ar.findings else 0,
-                "engine": "single",
+                "engine": ar.engine or "rule_based",
+                "fallback_reason": ar.fallback_reason,
                 "processing_time_ms": ar.processing_time_ms,
                 "timestamp": time.time(),
             })
@@ -281,7 +309,7 @@ def process_batch(batch_id: str) -> dict:
     total = len(records)
     processed = 0
     errors = 0
-    use_threads = bool(current_app.config.get("GROQ_API_KEY", ""))
+    use_threads = True  # Always run agents in parallel; LLM-first logic is inside each agent
 
     socketio.emit("batch_event", {
         "type": "batch_started",
@@ -364,7 +392,8 @@ def process_batch(batch_id: str) -> dict:
                                 "batch_id": batch_id,
                                 "risk_score": ar.risk_score,
                                 "findings_count": len(ar.findings) if ar.findings else 0,
-                                "engine": "batch",
+                                "engine": ar.engine or "rule_based",
+                                "fallback_reason": ar.fallback_reason,
                                 "processing_time_ms": ar.processing_time_ms,
                                 "timestamp": time.time(),
                             })
@@ -475,6 +504,45 @@ def process_batch(batch_id: str) -> dict:
     except Exception:
         logger.exception("Fraud velocity analysis failed for batch %s", batch_id)
 
+    # --- Post-batch churn scoring hook ---
+    # Runs every N batches per operator in a daemon thread to keep ML scores fresh.
+    # Any failure is swallowed so the batch pipeline always completes.
+    import os as _os
+    _churn_n = int(_os.environ.get("CHURN_SCORE_EVERY_N_BATCHES", _CHURN_SCORE_EVERY_N))
+    if _churn_n > 0:
+        _batch_counters[first_oid] = _batch_counters.get(first_oid, 0) + 1
+        if _batch_counters[first_oid] % _churn_n == 0:
+            _app = current_app._get_current_object()
+            _oid_snap = first_oid
+
+            def _churn_score_bg():
+                try:
+                    with _app.app_context():
+                        from app.services.churn_scoring_service import score_all_subscribers
+                        result = score_all_subscribers(_oid_snap)
+                        logger.info("Post-batch churn scoring: %s", result)
+                except Exception:
+                    logger.exception("Post-batch churn scoring failed (operator=%s)", _oid_snap)
+
+            import threading as _threading
+            _threading.Thread(target=_churn_score_bg, daemon=True).start()
+
+    # --- Post-batch findings aggregation ---
+    # Runs synchronously so the batch_completed event carries the summary.
+    # No LLM call here — AI analysis is triggered on-demand via /api/unified-analysis.
+    unified_summary = {}
+    try:
+        from app.services.findings_aggregator import aggregate_batch_findings
+        unified_summary = aggregate_batch_findings(batch_id)
+        socketio.emit("unified_summary_event", {
+            "type": "unified_summary_ready",
+            "batch_id": batch_id,
+            "summary": unified_summary,
+            "timestamp": time.time(),
+        })
+    except Exception:
+        logger.exception("Findings aggregation failed for batch %s", batch_id)
+
     socketio.emit("batch_event", {
         "type": "batch_completed",
         "batch_id": batch_id,
@@ -484,6 +552,7 @@ def process_batch(batch_id: str) -> dict:
         "correlations": correlation_summary.get("correlations_found", 0),
         "timeseries_findings": timeseries_summary.get("total_findings", 0),
         "velocity_findings": velocity_summary.get("alerts_created", 0),
+        "unified_summary": unified_summary,
         "timestamp": time.time(),
     })
 

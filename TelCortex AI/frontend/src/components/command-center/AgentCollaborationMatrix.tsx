@@ -7,6 +7,7 @@ import type {
   CollaborationEdge,
 } from "@/lib/command-center-types";
 import { ORCH_AGENT_SHORT } from "./orchestration-labels";
+import ProvenanceTrigger from "./ProvenanceTrigger";
 
 /* ── Orbital SVG diagram ─────────────────────────────────── */
 const SVG_W = 280;
@@ -198,7 +199,10 @@ function LollipopChart({
       })}
       {/* Unified confidence marker */}
       <div className="mt-1 pt-1.5 border-t border-white/8 flex items-center justify-between text-[9px]">
-        <span className="text-muted-foreground">Unified decision</span>
+        <span className="text-muted-foreground flex items-center gap-0.5">
+          Unified decision
+          <ProvenanceTrigger id="coordination.unified_consensus" size="xs" />
+        </span>
         <span className="font-bold font-mono text-teal-400 text-[13px]">{Math.round(unified * 100)}%</span>
       </div>
     </div>
@@ -268,10 +272,11 @@ export default function AgentCollaborationMatrix({
                       {ORCH_AGENT_SHORT[e.target] ?? e.target}
                     </span>
                     <span
-                      className="ml-auto text-[9px] font-mono"
+                      className="ml-auto text-[9px] font-mono flex items-center gap-0.5"
                       style={{ color: edgeColor(e.collaboration_confidence) }}
                     >
                       {(e.collaboration_confidence * 100).toFixed(0)}%
+                      <ProvenanceTrigger id={`coordination.edge.${e.source}.${e.target}`} size="xs" />
                     </span>
                   </div>
                   <p className="text-[12px] font-medium text-foreground/90">{e.relationship}</p>
@@ -291,7 +296,10 @@ export default function AgentCollaborationMatrix({
               Agent confidence consensus
             </h3>
             <div className="text-right">
-              <p className="text-[9px] text-muted-foreground">Agreement</p>
+              <p className="text-[9px] text-muted-foreground flex items-center justify-end gap-0.5">
+                Agreement
+                <ProvenanceTrigger id="coordination.agreement_strength" size="xs" />
+              </p>
               <p className="text-sm font-bold font-mono text-teal-400">
                 {(consensus.agreement_strength * 100).toFixed(0)}%
               </p>
@@ -309,7 +317,10 @@ export default function AgentCollaborationMatrix({
           )}
           {executiveMode && (
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">Unified decision confidence</span>
+              <span className="text-muted-foreground flex items-center gap-0.5">
+                Unified decision confidence
+                <ProvenanceTrigger id="coordination.unified_consensus" size="xs" />
+              </span>
               <span className="font-bold font-mono text-teal-400 text-lg">
                 {(consensus.unified_decision_confidence * 100).toFixed(0)}%
               </span>

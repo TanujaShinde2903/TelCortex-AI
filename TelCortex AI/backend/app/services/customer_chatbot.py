@@ -438,36 +438,21 @@ def _detect_intent(message: str) -> str:
 
 
 def _llm_chat(session_id: str, message: str, context: dict) -> dict:
-    api_key = current_app.config.get("GROQ_API_KEY", "")
-    if not api_key:
-        return _rule_based_response(message, context)
-
     system_msg = _CUSTOMER_SYSTEM_PROMPT.format(**context)
 
-    messages = [{"role": "system", "content": system_msg}]
+    # Build conversation history as a single user prompt
+    history_text = ""
     for entry in _sessions[session_id][-MAX_HISTORY:]:
-        messages.append({"role": entry["role"], "content": entry["content"]})
-    messages.append({"role": "user", "content": message})
+        role = "Customer" if entry["role"] == "user" else "Assistant"
+        history_text += f"{role}: {entry['content']}\n"
+    user_prompt = f"{history_text}Customer: {message}"
 
-    client = httpx.Client(timeout=30.0)
     try:
-        response = client.post(
-            current_app.config["GROQ_API_URL"],
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": current_app.config["GROQ_MODEL"],
-                "messages": messages,
-                "temperature": 0.4,
-                "max_tokens": 800,
-                "response_format": {"type": "json_object"},
-            },
-        )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        result = json.loads(content)
+        from app.services.llm.provider_factory import get_llm_provider
+        import json as _json
+        provider = get_llm_provider(dict(current_app.config))
+        raw = provider.generate(system_prompt=system_msg, user_prompt=user_prompt)
+        result = _json.loads(raw)
         result.setdefault("message", "I'm here to help! Could you rephrase that?")
         result.setdefault("intent", _detect_intent(message))
         result.setdefault("suggested_actions", [])
@@ -475,8 +460,6 @@ def _llm_chat(session_id: str, message: str, context: dict) -> dict:
     except Exception as e:
         logger.warning("Chatbot LLM failed, using rule-based: %s", e)
         return _rule_based_response(message, context)
-    finally:
-        client.close()
 
 
 def _rule_based_response(message: str, context: dict) -> dict:

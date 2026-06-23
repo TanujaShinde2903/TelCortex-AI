@@ -4,6 +4,7 @@ import { Cpu, Radio } from "lucide-react";
 import type { OrchestrationMeta, OrchestrationAgent } from "@/lib/command-center-types";
 import { ORCH_AGENT_SHORT } from "./orchestration-labels";
 import { cn } from "@/lib/utils";
+import ProvenanceTrigger from "./ProvenanceTrigger";
 
 export default function OrchestrationStatusStrip({
   meta,
@@ -21,8 +22,11 @@ export default function OrchestrationStatusStrip({
         <Cpu className="h-3.5 w-3.5 text-teal-400 shrink-0" />
         <span>
           <span className="font-semibold text-foreground/90">{meta.active_agent_count}</span> of{" "}
-          {meta.total_agents} agents contributing ·{" "}
+          {meta.total_agents} agents contributing
+          <ProvenanceTrigger id="coordination.active_agents" size="xs" className="inline-flex align-middle ml-0.5" />
+          {" · "}
           <span className="text-teal-400/90">{meta.collaboration_pathways}</span> collaboration pathways
+          <ProvenanceTrigger id="coordination.collaboration_pathways" size="xs" className="inline-flex align-middle ml-0.5" />
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">

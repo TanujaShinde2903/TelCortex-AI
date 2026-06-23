@@ -1,0 +1,89 @@
+{
+  "version": "xgboost_v16",
+  "algorithm": "xgboost",
+  "trained_at": "2026-06-16T06:11:38.556875Z",
+  "metrics": {
+    "accuracy": 0.6092150170648464,
+    "precision": 0.38321167883211676,
+    "recall": 0.6363636363636364,
+    "f1": 0.4783599088838269,
+    "roc_auc": 0.6444198517238897
+  },
+  "cv_metrics": {
+    "roc_auc_mean": 0.6809689817184548,
+    "roc_auc_std": 0.016735515252737164,
+    "f1_mean": 0.5005250092131279,
+    "f1_std": 0.024536684328527465
+  },
+  "optimal_threshold": 0.4047325849533081,
+  "feature_importances": {
+    "total_calls": 0.0208,
+    "total_sms": 0.0299,
+    "total_data_sessions": 0.0308,
+    "avg_call_duration": 0.032,
+    "avg_billing_amount": 0.0316,
+    "avg_quality_score": 0.0335,
+    "avg_signal_strength": 0.0684,
+    "dropped_call_ratio": 0.1222,
+    "international_call_ratio": 0.0319,
+    "risk_score_avg": 0.0287,
+    "anomaly_count": 0.0288,
+    "days_since_last_activity": 0.0,
+    "account_age_days": 0.0,
+    "usage_trend_30d": 0.0237,
+    "data_usage_trend_30d": 0.0299,
+    "complaint_count_30d": 0.1203,
+    "recharge_delay_days": 0.0,
+    "arpu": 0.0339,
+    "recent_churn_risk_avg_7d": 0.0288,
+    "recent_qos_risk_avg_7d": 0.0613,
+    "quality_trend_slope": 0.0267,
+    "signal_trend_slope": 0.0228,
+    "call_drop_trend_7d": 0.194
+  },
+  "training_statistics": {
+    "training_samples": 4688,
+    "feature_count": 23,
+    "class_distribution": {
+      "pos": 1650,
+      "neg": 4210
+    }
+  },
+  "confusion_matrix": [
+    [
+      504,
+      338
+    ],
+    [
+      120,
+      210
+    ]
+  ],
+  "classification_report": {
+    "no_churn": {
+      "precision": 0.8076923076923077,
+      "recall": 0.5985748218527316,
+      "f1-score": 0.6875852660300137,
+      "support": 842.0
+    },
+    "churn": {
+      "precision": 0.38321167883211676,
+      "recall": 0.6363636363636364,
+      "f1-score": 0.4783599088838269,
+      "support": 330.0
+    },
+    "accuracy": 0.6092150170648464,
+    "macro avg": {
+      "precision": 0.5954519932622122,
+      "recall": 0.617469229108184,
+      "f1-score": 0.5829725874569203,
+      "support": 1172.0
+    },
+    "weighted avg": {
+      "precision": 0.6881713115115372,
+      "recall": 0.6092150170648464,
+      "f1-score": 0.628673689359159,
+      "support": 1172.0
+    }
+  }
+}

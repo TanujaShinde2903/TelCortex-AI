@@ -11,9 +11,10 @@ from app.models.user import User
 from app.models.field_dispatch import FieldDispatch
 from app.models.sim_card import SIMCard
 from app.models.operator import Operator
+from app.models.retention_campaign import RetentionCampaign
 
 __all__ = [
     "CDRRecord", "AgentResult", "Alert", "NetworkMetric",
     "SubscriberProfile", "Ticket", "Action", "Tower", "AgentConfig", "User",
-    "FieldDispatch", "SIMCard", "Operator",
+    "FieldDispatch", "SIMCard", "Operator", "RetentionCampaign",
 ]

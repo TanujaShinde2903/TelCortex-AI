@@ -2,6 +2,9 @@
 
 import { TrendingDown, TrendingUp, Minus, ShieldAlert, Users, Wallet, Ticket, RadioTower, IndianRupee, AlertOctagon } from "lucide-react";
 import type { ExecutiveRisk, CommandCenterSnapshot } from "@/lib/command-center-types";
+import ProvenanceTrigger from "./ProvenanceTrigger";
+import RevenueExposureHowCalculated from "./RevenueExposureHowCalculated";
+import { buildRevenueExposureEstimate } from "@/lib/revenue-exposure-estimate";
 
 type SLAHeadline = CommandCenterSnapshot["sla_headline"];
 
@@ -143,6 +146,7 @@ function MetricTile({
   sub,
   accent = "text-foreground",
   border = "border-border/40",
+  provenanceId,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -150,12 +154,14 @@ function MetricTile({
   sub: string;
   accent?: string;
   border?: string;
+  provenanceId?: string;
 }) {
   return (
     <div className={`rounded-xl border ${border} bg-card/20 p-3 flex flex-col gap-1`}>
       <div className="flex items-center gap-1.5 text-muted-foreground">
         {icon}
         <span className="text-[9px] font-bold uppercase tracking-wide">{label}</span>
+        {provenanceId && <ProvenanceTrigger id={provenanceId} size="xs" />}
       </div>
       <p className={`text-xl font-bold tabular-nums ${accent}`}>{value}</p>
       <p className="text-[9px] text-muted-foreground leading-tight">{sub}</p>
@@ -188,6 +194,7 @@ function SLAPenaltyExposure({ headline }: { headline: SLAHeadline }) {
           <p className="text-[9px] font-bold uppercase text-muted-foreground tracking-wide">
             SLA Penalty Exposure
           </p>
+          <ProvenanceTrigger id="detection.sla_penalty" size="xs" />
         </div>
         <span className="text-[9px] text-muted-foreground">last 1h</span>
       </div>
@@ -230,13 +237,15 @@ export default function ExecutiveRiskPanel({
   const scoreColor =
     score >= 70 ? "text-red-400" : score >= 45 ? "text-amber-400" : "text-emerald-400";
 
-  const revAtRisk = (() => {
-    const ARPU_INR = 230;
-    const raw = Math.round(ARPU_INR * (risk.estimated_churn_exposure_pct / 100) * risk.impacted_subscribers * 12);
-    return raw >= 10_000_000
-      ? `₹${(raw / 10_000_000).toFixed(2)} Cr`
-      : `₹${(raw / 100_000).toFixed(1)} L`;
-  })();
+  const revenueEstimate =
+    risk.revenue_exposure_estimate ??
+    buildRevenueExposureEstimate(
+      risk.impacted_subscribers,
+      risk.estimated_churn_exposure_pct,
+      24,
+      1,
+      "Estimated Revenue at Risk",
+    );
 
   const slaFormatted =
     risk.sla_penalty_exposure >= 1000
@@ -257,7 +266,10 @@ export default function ExecutiveRiskPanel({
       <div className="p-4 space-y-4">
         {/* Gauge + severity */}
         <div className="flex flex-col items-center gap-2">
-          <div className="w-full max-w-[220px] mx-auto">
+          <div className="w-full max-w-[220px] mx-auto relative">
+            <div className="absolute top-0 right-0 z-10">
+              <ProvenanceTrigger id="detection.operational_risk_score" />
+            </div>
             <SemiGauge score={score} />
           </div>
           <SeverityMeter severity={risk.business_impact_severity} />
@@ -273,6 +285,7 @@ export default function ExecutiveRiskPanel({
             label="Impacted subs"
             value={risk.impacted_subscribers.toLocaleString()}
             sub="24h high-risk exposure"
+            provenanceId="detection.impacted_subscribers"
           />
           <MetricTile
             icon={<TrendingUp className="h-3.5 w-3.5 text-orange-400/80" />}
@@ -281,18 +294,21 @@ export default function ExecutiveRiskPanel({
             sub="Model ARPU at risk"
             accent="text-orange-400"
             border="border-orange-500/20"
+            provenanceId="detection.churn_exposure"
           />
           <MetricTile
             icon={<Wallet className="h-3.5 w-3.5" />}
             label="SLA penalty"
             value={slaFormatted}
             sub="Estimated exposure"
+            provenanceId="detection.sla_penalty"
           />
           <MetricTile
             icon={<Ticket className="h-3.5 w-3.5" />}
             label="Open tickets"
             value={risk.open_incident_tickets}
             sub="Unresolved queue"
+            provenanceId="detection.open_tickets"
           />
         </div>
 
@@ -301,21 +317,21 @@ export default function ExecutiveRiskPanel({
           <SLAPenaltyExposure headline={slaHeadline} />
         )}
 
-        {/* Revenue at risk highlight */}
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5">
-          <p className="text-[9px] font-bold uppercase text-muted-foreground tracking-wide mb-0.5">
-            Revenue at risk (INR)
-          </p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-400">{revAtRisk}</p>
-          <p className="text-[9px] text-muted-foreground mt-0.5">
-            Annual ARPU × churn × impacted subs · model estimate
-          </p>
+        {/* Revenue at risk — estimate with formula disclosure */}
+        <div className="space-y-1">
+          <div className="flex justify-end">
+            <ProvenanceTrigger id="detection.revenue_at_risk" size="xs" />
+          </div>
+          <RevenueExposureHowCalculated estimate={revenueEstimate} />
         </div>
 
         {/* SLA compliance */}
         {slaCompliance != null && (
           <div className="rounded-lg border border-teal-500/20 bg-teal-500/5 px-3 py-2 flex items-center justify-between">
-            <p className="text-[11px] text-muted-foreground">SLA compliance (network KPIs)</p>
+            <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+              SLA compliance (network KPIs)
+              <ProvenanceTrigger id="detection.sla_compliance" size="xs" />
+            </p>
             <div className="flex items-center gap-2">
               <div className="w-20 h-1.5 rounded-full bg-muted/40 overflow-hidden">
                 <div

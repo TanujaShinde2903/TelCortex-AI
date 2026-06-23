@@ -1,7 +1,8 @@
 import logging
 from flask import Blueprint, request
 from app.services.dispatch_service import (
-    get_dispatches, update_dispatch_status, get_dispatch_summary, get_dispatches_for_tower,
+    get_dispatches, update_dispatch_status, get_dispatch_summary,
+    get_dispatches_for_tower, send_dispatch_email,
 )
 from app.utils.helpers import api_response
 from app.utils.tenant import get_operator_id
@@ -48,3 +49,35 @@ def summary():
 def tower_dispatches(tower_id):
     dispatches = get_dispatches_for_tower(tower_id)
     return api_response(data=dispatches)
+
+
+@dispatch_bp.route("/<int:dispatch_id>/notify", methods=["POST"])
+def notify_technician(dispatch_id):
+    """
+    Manually (re)send the dispatch briefing email to the assigned technician.
+    Accepts an optional JSON body: { "technician_email": "override@example.com" }
+    """
+    from app.models.field_dispatch import FieldDispatch
+    from app.extensions import db
+
+    dispatch = db.session.get(FieldDispatch, dispatch_id)
+    if not dispatch:
+        return api_response(message="Dispatch not found", status=404)
+
+    body = request.get_json(silent=True) or {}
+    override_email = body.get("technician_email", "").strip() or None
+    if override_email:
+        dispatch.technician_email = override_email
+        db.session.commit()
+
+    sent = send_dispatch_email(dispatch)
+    return api_response(
+        data={
+            "dispatch_id": dispatch_id,
+            "technician": dispatch.technician_name,
+            "email": dispatch.technician_email,
+            "smtp_queued": sent,
+            "email_sent_at": dispatch.email_sent_at.isoformat() if dispatch.email_sent_at else None,
+        },
+        message="Email queued" if sent else "Email marked (SMTP not configured)",
+    )

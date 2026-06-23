@@ -337,6 +337,52 @@ def compute_consensus(states: dict[str, dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def build_consensus_details(
+    states: dict[str, dict[str, Any]],
+    consensus: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Derive vote-level consensus breakdown from agent escalation flags.
+    Each agent votes Escalate when ``escalation_active`` is True, else Monitor.
+  """
+    agents_list = sorted(states.values(), key=lambda a: -a["activity_score"])
+    agent_votes: list[dict[str, Any]] = []
+    for agent in agents_list:
+        escalating = bool(agent.get("escalation_active"))
+        agent_votes.append({
+            "agent_id":            agent["id"],
+            "agent_name":          agent["name"],
+            "vote":                "Escalate" if escalating else "Monitor",
+            "escalation_active":   escalating,
+            "confidence":          agent.get("confidence"),
+            "contributing":        bool(agent.get("contributing")),
+            "activity_score":      agent.get("activity_score"),
+        })
+
+    escalate_count = sum(1 for v in agent_votes if v["vote"] == "Escalate")
+    monitor_count = len(agent_votes) - escalate_count
+    if escalate_count > monitor_count:
+        decision = "Escalate"
+    elif monitor_count > escalate_count:
+        decision = "Monitor"
+    else:
+        decision = "Escalate" if escalate_count >= len(agent_votes) / 2 else "Monitor"
+
+    agents_agreeing = sum(1 for v in agent_votes if v["vote"] == decision)
+
+    return {
+        "consensus_pct":            round(float(consensus.get("agreement_strength", 0)) * 100, 1),
+        "unified_confidence_pct":   round(float(consensus.get("unified_decision_confidence", 0)) * 100, 1),
+        "agents_agreeing":          agents_agreeing,
+        "agents_total":             len(agent_votes),
+        "decision":                 decision,
+        "agent_votes":              agent_votes,
+        "confidence_spread":        consensus.get("confidence_spread"),
+        "escalate_count":           escalate_count,
+        "monitor_count":            monitor_count,
+    }
+
+
 def build_unified_operational_decision(
     states: dict[str, dict[str, Any]],
     edges: list[dict[str, Any]],
@@ -586,6 +632,7 @@ def build_multi_agent_orchestration_payload(
     )
     edges = build_collaboration_edges(states, metrics, alerts, sla)
     consensus = compute_consensus(states)
+    consensus_details = build_consensus_details(states, consensus)
     zones = [
         z["zone"]
         for z in executive.get("service_degradation_zones") or []
@@ -602,6 +649,7 @@ def build_multi_agent_orchestration_payload(
         "agents": list(states.values()),
         "collaboration_edges": edges,
         "consensus": consensus,
+        "consensus_details": consensus_details,
         "unified_decision": unified,
         "executive_ai_summary": executive_summary,
         "orchestration_meta": meta,

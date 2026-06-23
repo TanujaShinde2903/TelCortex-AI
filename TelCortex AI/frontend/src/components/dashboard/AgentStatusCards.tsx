@@ -197,14 +197,21 @@ export default function AgentStatusCards({ refreshKey }: AgentStatusCardsProps) 
                   <div className="flex flex-col items-end gap-1">
                     {statusBadge(status.status)}
                     {(() => {
-                      const hasLLM = status.avg_risk_score > 0;
+                      if (agent.key === "churn_prediction") {
+                        return (
+                          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+                            XGBoost
+                          </span>
+                        );
+                      }
+                      const hasData = status.avg_risk_score > 0;
                       return (
                         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide border ${
-                          hasLLM
+                          hasData
                             ? "border-violet-500/40 bg-violet-500/10 text-violet-400"
                             : "border-border/50 bg-muted/30 text-muted-foreground"
                         }`}>
-                          {hasLLM ? "LLM + rules" : "Rule engine"}
+                          {hasData ? "Rule Engine" : "Awaiting Data"}
                         </span>
                       );
                     })()}

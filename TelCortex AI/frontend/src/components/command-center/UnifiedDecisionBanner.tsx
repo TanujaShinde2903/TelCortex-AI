@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Brain, RefreshCw, Sparkles } from "lucide-react";
 import type { UnifiedDecision } from "@/lib/command-center-types";
 import { ORCH_AGENT_SHORT } from "./orchestration-labels";
+import ProvenanceTrigger from "./ProvenanceTrigger";
 
 export default function UnifiedDecisionBanner({ decision }: { decision: UnifiedDecision }) {
   const [secsAgo, setSecsAgo] = useState(0);
@@ -31,8 +32,9 @@ export default function UnifiedDecisionBanner({ decision }: { decision: UnifiedD
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-0.5">
               Unified AI operational decision
+              <ProvenanceTrigger id="coordination.unified_consensus" size="xs" />
             </span>
             <span className="text-[9px] rounded border border-violet-500/25 bg-violet-500/10 px-1.5 py-0 text-violet-300">
               {decision.synthesis_stage}

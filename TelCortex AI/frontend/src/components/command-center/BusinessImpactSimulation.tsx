@@ -1,9 +1,15 @@
 "use client";
 
 import React from "react";
-import { TrendingUp, Users, Percent, Headphones, Gauge, Sparkles, IndianRupee } from "lucide-react";
+import { TrendingUp, Users, Percent, Headphones, Gauge, Sparkles } from "lucide-react";
 import type { BusinessImpactSimulation as BIS } from "@/lib/command-center-types";
 import ConfidenceBar from "./ConfidenceBar";
+import ProvenanceTrigger from "./ProvenanceTrigger";
+import RevenueExposureHowCalculated from "./RevenueExposureHowCalculated";
+import {
+  buildRevenueExposureEstimate,
+  scaleRevenueExposureEstimate,
+} from "@/lib/revenue-exposure-estimate";
 
 /* ── Vertical fill meter ─────────────────────────────────── */
 function VFillMeter({
@@ -15,6 +21,7 @@ function VFillMeter({
   subText,
   barColor,
   pct,
+  provenanceId,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -23,7 +30,8 @@ function VFillMeter({
   accent: string;
   subText: string;
   barColor: string;
-  pct: number; // 0-100 for the visual bar height
+  pct: number;
+  provenanceId?: string;
 }) {
   const safePct = Math.min(100, Math.max(0, pct));
   return (
@@ -45,7 +53,10 @@ function VFillMeter({
       {/* Value */}
       <p className={`text-[13px] font-bold tabular-nums ${accent}`}>{displayVal}</p>
       {/* Label */}
-      <p className="text-[8px] text-muted-foreground uppercase font-bold text-center leading-tight max-w-[64px]">{label}</p>
+      <p className="text-[8px] text-muted-foreground uppercase font-bold text-center leading-tight max-w-[64px] flex items-center justify-center gap-0.5">
+        {label}
+        {provenanceId && <ProvenanceTrigger id={provenanceId} size="xs" />}
+      </p>
     </div>
   );
 }
@@ -63,11 +74,14 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
   const supp  = +(data.support_escalation_volume_delta_pct * multiplier).toFixed(1);
   const amp   = +(data.operational_risk_amplification * multiplier).toFixed(2);
 
-  // Revenue exposure
-  const revRaw = Math.round(230 * data.projected_subscribers_affected * (data.churn_risk_delta_pct / 100) * multiplier * 12);
-  const revDisplay = revRaw >= 10_000_000
-    ? `₹${(revRaw / 10_000_000).toFixed(2)} Cr`
-    : `₹${(revRaw / 100_000).toFixed(1)} L`;
+  const revenueEstimate = data.revenue_exposure_estimate
+    ? scaleRevenueExposureEstimate(data.revenue_exposure_estimate, multiplier)
+    : buildRevenueExposureEstimate(
+        data.projected_subscribers_affected,
+        data.churn_risk_delta_pct,
+        data.horizon_hours,
+        multiplier,
+      );
 
   // Bar fill % (capped at 100 for visual sanity)
   const subsPct  = Math.min(100, (subs / (data.projected_subscribers_affected * 5)) * 100);
@@ -84,6 +98,7 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
       accent: "text-violet-400",
       barColor: "#a78bfa",
       pct: subsPct,
+      provenanceId: "impact.subscriber_impact",
     },
     {
       icon: <Percent className="h-3.5 w-3.5 text-orange-400" />,
@@ -92,6 +107,7 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
       accent: "text-orange-400",
       barColor: "#fb923c",
       pct: churnPct,
+      provenanceId: "impact.churn_delta",
     },
     {
       icon: <TrendingUp className="h-3.5 w-3.5 text-red-400" />,
@@ -100,6 +116,7 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
       accent: "text-red-400",
       barColor: "#f87171",
       pct: slaPct,
+      provenanceId: "impact.sla_penalty_delta",
     },
     {
       icon: <Headphones className="h-3.5 w-3.5 text-cyan-400" />,
@@ -108,6 +125,7 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
       accent: "text-cyan-400",
       barColor: "#22d3ee",
       pct: suppPct,
+      provenanceId: "impact.support_escalation",
     },
     {
       icon: <Gauge className="h-3.5 w-3.5 text-amber-400" />,
@@ -116,6 +134,7 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
       accent: "text-amber-400",
       barColor: "#fbbf24",
       pct: ampPct,
+      provenanceId: "impact.risk_amplification",
     },
   ];
 
@@ -135,7 +154,10 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-[9px] uppercase font-bold text-muted-foreground tracking-wide">Model confidence</p>
+            <p className="text-[9px] uppercase font-bold text-muted-foreground tracking-wide flex items-center justify-end gap-0.5">
+              Model confidence
+              <ProvenanceTrigger id="impact.model_confidence" size="xs" />
+            </p>
             <p className="text-sm font-mono font-semibold text-teal-400">{(conf * 100).toFixed(0)}%</p>
           </div>
         </div>
@@ -186,23 +208,16 @@ export default function BusinessImpactSimulationPanel({ data }: { data: BIS }) {
                 subText=""
                 barColor={m.barColor}
                 pct={m.pct}
+                provenanceId={m.provenanceId}
               />
             ))}
           </div>
 
-          {/* Revenue highlight */}
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <IndianRupee className="h-5 w-5 text-emerald-400 shrink-0" />
-              <div>
-                <p className="text-[9px] font-bold uppercase text-muted-foreground tracking-wide">Projected revenue exposure (INR)</p>
-                <p className="text-[10px] text-muted-foreground">
-                  Churn delta × subs × ₹230 ARPU · {data.horizon_hours}h
-                </p>
-              </div>
-            </div>
-            <p className="text-2xl font-bold tabular-nums text-emerald-400 shrink-0">{revDisplay}</p>
-          </div>
+          {/* Revenue exposure with calculation breakdown */}
+          <RevenueExposureHowCalculated
+            estimate={revenueEstimate}
+            headlineValue={revenueEstimate.display_inr}
+          />
 
           {/* Narrative */}
           <div className="rounded-lg border border-violet-500/20 bg-violet-500/5 px-3 py-2.5">

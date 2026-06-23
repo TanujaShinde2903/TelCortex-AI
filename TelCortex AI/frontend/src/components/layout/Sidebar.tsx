@@ -7,7 +7,7 @@ import {
   LayoutDashboard, AlertTriangle, Ticket, Radio, BarChart3, BarChart2,
   Bot, Settings2, ChevronLeft, ChevronRight, Wifi, WifiOff,
   Sun, Moon, Volume2, VolumeX, MessageCircle, Truck, Smartphone,
-  BrainCircuit, Sparkles,
+  BrainCircuit, Sparkles, Mail,
 } from "lucide-react";
 import { useSocketContext } from "@/contexts/SocketContext";
 import { useDashboardContext } from "@/contexts/DashboardContext";
@@ -62,6 +62,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/sim", label: "SIM Management", icon: Smartphone },
       { href: "/chatbot", label: "Customer Chat", icon: MessageCircle },
+      { href: "/retention", label: "Retention Campaigns", icon: Mail },
     ],
   },
   {

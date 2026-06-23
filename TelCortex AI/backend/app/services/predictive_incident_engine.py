@@ -58,6 +58,67 @@ def _period_agent_avg(agent_type: str, start: datetime, end: datetime) -> float:
     return float(v or 0)
 
 
+def congestion_forecast_insights(operator_id: str = "default") -> list[dict[str, Any]]:
+    """
+    Pull the latest congestion forecasts from DB and convert the
+    top-congested towers into PredictiveInsight-shaped dicts for the
+    AI Command Center PredictiveNetworkPanel.
+
+    Returns up to 5 insights, sorted by congestion_probability descending.
+    Does NOT trigger new inference — reads persisted forecasts only (fast path).
+    """
+    out: list[dict[str, Any]] = []
+    try:
+        from app.services.congestion_service import get_fleet_congestion_summary
+
+        summary = get_fleet_congestion_summary(operator_id)
+        top = summary.get("top_congested", [])
+
+        for tower in top[:5]:
+            prob = float(tower.get("congestion_probability", 0.0))
+            util = float(tower.get("predicted_utilization", 0.0))
+            tier = tower.get("congestion_tier", "low")
+            tid = tower.get("tower_id", "unknown")
+
+            if prob < 0.30:
+                continue  # below meaningful threshold — skip
+
+            severity = (
+                "high" if prob >= 0.70
+                else "medium" if prob >= 0.45
+                else "low"
+            )
+            pct = int(round(prob * 100))
+            horizon = 60 if tier == "critical" else 90 if tier == "high" else 120
+
+            out.append({
+                "id": f"cong-forecast-{tid}",
+                "horizon_minutes": horizon,
+                "confidence": round(prob, 2),
+                "probability_pct": pct,
+                "severity": severity,
+                "prediction_type": "ran_congestion",
+                "forecast_origin": "ml",
+                "drivers": [
+                    f"Tower utilization increasing ({util:.1f}% predicted)",
+                    "Throughput trend & peak-hour pattern",
+                    f"Congestion tier: {tier}",
+                ],
+                "message": (
+                    f"Tower {tid} ML ensemble forecast: {util:.1f}% predicted utilization "
+                    f"({pct}% congestion probability) within ~{horizon} minutes — "
+                    f"congestion tier '{tier}' based on lag features, throughput trend, "
+                    f"and peak-hour pattern."
+                ),
+            })
+    except Exception:
+        import logging as _log
+        _log.getLogger(__name__).exception(
+            "[PIE] congestion_forecast_insights failed — returning empty"
+        )
+    return out
+
+
 def alert_escalation_metrics() -> dict[str, Any]:
     now = datetime.utcnow()
     recent = Alert.query.filter(Alert.created_at >= now - timedelta(hours=6)).count()
@@ -76,7 +137,34 @@ def churn_risk_velocity() -> dict[str, Any]:
     recent = _period_agent_avg("churn_prediction", now - timedelta(hours=6), now)
     prior = _period_agent_avg("churn_prediction", now - timedelta(hours=12), now - timedelta(hours=6))
     delta = round(recent - prior, 2)
-    return {"recent_avg": round(recent, 2), "prior_avg": round(prior, 2), "delta": delta}
+
+    result: dict[str, Any] = {
+        "recent_avg": round(recent, 2),
+        "prior_avg": round(prior, 2),
+        "delta": delta,
+    }
+
+    # Augment with ML-based population-level churn metrics when available.
+    # Failures are silently swallowed so existing callers are never broken.
+    try:
+        from app.models.churn_ml_models import SubscriberChurnScore
+        from sqlalchemy import func as sqlfunc
+
+        ml_avg = (
+            db.session.query(sqlfunc.avg(SubscriberChurnScore.churn_probability))
+            .scalar()
+        )
+        ml_high_risk = (
+            SubscriberChurnScore.query
+            .filter(SubscriberChurnScore.churn_probability >= 0.6)
+            .count()
+        )
+        result["ml_avg_churn_prob"] = round(float(ml_avg or 0), 4)
+        result["ml_high_risk_count"] = ml_high_risk
+    except Exception:
+        pass
+
+    return result
 
 
 def qos_risk_velocity() -> dict[str, Any]:
@@ -247,6 +335,7 @@ def build_predictive_escalation_insights(
                     "probability_pct": pct,
                     "severity": "high" if health == "critical" else "medium",
                     "prediction_type": "ran_congestion",
+                    "forecast_origin": "heuristic",
                     "drivers": [
                         f"packet-loss proxy trajectory ({tid})",
                         "historical attach/load pattern",
@@ -270,6 +359,7 @@ def build_predictive_escalation_insights(
                     "probability_pct": pct,
                     "severity": "medium",
                     "prediction_type": "latency_qos",
+                    "forecast_origin": "heuristic",
                     "drivers": [
                         "latency growth vs. prior samples",
                         "QoS monitor risk rollup",
@@ -293,6 +383,7 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "medium",
             "prediction_type": "subscriber_dissatisfaction",
+            "forecast_origin": "heuristic",
             "drivers": [
                 "network-wide drop-rate composite",
                 "QoS degradation trend",
@@ -316,6 +407,7 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "high" if pen > 5000 or non_comp >= 4 else "medium",
             "prediction_type": "sla_financial",
+            "forecast_origin": "heuristic",
             "drivers": [
                 "packet-loss / QoS slope",
                 "non-compliant tower count",
@@ -338,6 +430,7 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "high",
             "prediction_type": "escalation_velocity",
+            "forecast_origin": "heuristic",
             "drivers": [
                 "alert creation rate (6h vs prior 6h)",
                 "unresolved alert inventory",
@@ -349,8 +442,38 @@ def build_predictive_escalation_insights(
             ),
         })
 
-    if churn_vel.get("delta", 0) >= 4.5:
-        conf = round(min(0.85, 0.57 + churn_vel["delta"] * 0.025), 2)
+    # Use ML-based churn probability if available; fall back to agent avg delta
+    ml_avg_prob = churn_vel.get("ml_avg_churn_prob")
+    ml_high_risk = churn_vel.get("ml_high_risk_count", 0)
+    churn_trigger = (
+        ml_avg_prob is not None and ml_avg_prob >= 0.35
+    ) or churn_vel.get("delta", 0) >= 4.5
+
+    if churn_trigger:
+        if ml_avg_prob is not None and ml_avg_prob >= 0.35:
+            conf = round(min(0.88, 0.60 + ml_avg_prob * 0.35), 2)
+            drivers = [
+                f"ML churn model avg probability: {ml_avg_prob:.2%}",
+                f"high-risk subscribers (≥60%): {ml_high_risk}",
+                "QoS-churn correlation index",
+            ]
+            message = (
+                f"ML churn model identifies elevated subscriber-level risk "
+                f"(avg prob {ml_avg_prob:.1%}, {ml_high_risk} high-risk subs) — "
+                f"ARPU-at-risk rises unless QoS and retention actions deploy."
+            )
+        else:
+            delta = churn_vel.get("delta", 0)
+            conf = round(min(0.85, 0.57 + delta * 0.025), 2)
+            drivers = [
+                "churn agent risk velocity (6h vs prior)",
+                "QoS-churn correlation index",
+                "high-value cohort exposure",
+            ]
+            message = (
+                f"Churn-risk acceleration detected across modeled cohorts ({int(round(conf * 100))}% confidence) — "
+                f"ARPU-at-risk rises through peak window unless QoS relief deploys."
+            )
         pct = int(round(conf * 100))
         out.append({
             "id": "pred-churn-accel",
@@ -359,15 +482,9 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "medium",
             "prediction_type": "churn_acceleration",
-            "drivers": [
-                "churn agent risk velocity (6h vs prior)",
-                "QoS-churn correlation index",
-                "high-value cohort exposure",
-            ],
-            "message": (
-                f"Churn-risk acceleration detected across modeled cohorts ({pct}% confidence) — "
-                f"ARPU-at-risk rises through peak window unless QoS relief deploys."
-            ),
+            "forecast_origin": "ml" if ml_avg_prob is not None and ml_avg_prob >= 0.35 else "heuristic",
+            "drivers": drivers,
+            "message": message,
         })
 
     if open_tickets >= 5 and float(metrics.get("avg_risk_score") or 0) > 38:
@@ -380,6 +497,7 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "medium",
             "prediction_type": "operations_backlog",
+            "forecast_origin": "heuristic",
             "drivers": [
                 "unresolved incident tickets",
                 "composite AI risk score",
@@ -401,6 +519,7 @@ def build_predictive_escalation_insights(
             "probability_pct": pct,
             "severity": "high",
             "prediction_type": "qos_trajectory",
+            "forecast_origin": "heuristic",
             "drivers": [
                 "QoS agent short-window velocity",
                 "RAN KPI deterioration",
@@ -411,6 +530,17 @@ def build_predictive_escalation_insights(
                 f"expect elevated VIP incident probability and executive briefing triggers."
             ),
         })
+
+    # ── Merge ML-based congestion forecasts ───────────────────────────── #
+    try:
+        cong_insights = congestion_forecast_insights(
+            getattr(metrics, "operator_id", "default")
+            if hasattr(metrics, "operator_id")
+            else "default"
+        )
+        out.extend(cong_insights)
+    except Exception:
+        pass  # congestion module not yet trained — silently skip
 
     seen_msg: set[str] = set()
     deduped = []
@@ -634,6 +764,15 @@ def build_business_impact_simulation(
 
     conf = round(min(0.9, 0.6 + min(op_risk, 80) / 250 + min(open_tickets, 20) * 0.015), 2)
 
+    from app.services.revenue_exposure_estimate import build_revenue_exposure_estimate
+
+    revenue_exposure_estimate = build_revenue_exposure_estimate(
+        proj_subs,
+        churn_delta,
+        h,
+        label="Estimated Revenue Exposure",
+    )
+
     return {
         "horizon_hours": h,
         "projected_subscribers_affected": proj_subs,
@@ -643,6 +782,7 @@ def build_business_impact_simulation(
         "operational_risk_amplification": amp,
         "narrative": narrative,
         "model_confidence": conf,
+        "revenue_exposure_estimate": revenue_exposure_estimate,
     }
 
 

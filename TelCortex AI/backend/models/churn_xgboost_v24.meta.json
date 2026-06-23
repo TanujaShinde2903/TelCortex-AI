@@ -1,0 +1,89 @@
+{
+  "version": "xgboost_v24",
+  "algorithm": "xgboost",
+  "trained_at": "2026-06-18T07:19:05.307789Z",
+  "metrics": {
+    "accuracy": 0.8125,
+    "precision": 0.5,
+    "recall": 1.0,
+    "f1": 0.6666666666666666,
+    "roc_auc": 0.8205128205128205
+  },
+  "cv_metrics": {
+    "roc_auc_mean": 0.6703030303030303,
+    "roc_auc_std": 0.12832394155466426,
+    "f1_mean": 0.4704761904761905,
+    "f1_std": 0.1642518943795055
+  },
+  "optimal_threshold": 0.37446328997612,
+  "feature_importances": {
+    "total_calls": 0.0,
+    "total_sms": 0.0,
+    "total_data_sessions": 0.0594,
+    "avg_call_duration": 0.0439,
+    "avg_billing_amount": 0.0599,
+    "avg_quality_score": 0.0492,
+    "avg_signal_strength": 0.1663,
+    "dropped_call_ratio": 0.0,
+    "international_call_ratio": 0.0,
+    "risk_score_avg": 0.0816,
+    "anomaly_count": 0.0558,
+    "days_since_last_activity": 0.0,
+    "account_age_days": 0.0,
+    "usage_trend_30d": 0.0,
+    "data_usage_trend_30d": 0.0685,
+    "complaint_count_30d": 0.0014,
+    "recharge_delay_days": 0.0,
+    "arpu": 0.0765,
+    "recent_churn_risk_avg_7d": 0.1698,
+    "recent_qos_risk_avg_7d": 0.0,
+    "quality_trend_slope": 0.0,
+    "signal_trend_slope": 0.0,
+    "call_drop_trend_7d": 0.1675
+  },
+  "training_statistics": {
+    "training_samples": 62,
+    "feature_count": 23,
+    "class_distribution": {
+      "pos": 14,
+      "neg": 64
+    }
+  },
+  "confusion_matrix": [
+    [
+      10,
+      3
+    ],
+    [
+      0,
+      3
+    ]
+  ],
+  "classification_report": {
+    "no_churn": {
+      "precision": 1.0,
+      "recall": 0.7692307692307693,
+      "f1-score": 0.8695652173913043,
+      "support": 13.0
+    },
+    "churn": {
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1-score": 0.6666666666666666,
+      "support": 3.0
+    },
+    "accuracy": 0.8125,
+    "macro avg": {
+      "precision": 0.75,
+      "recall": 0.8846153846153846,
+      "f1-score": 0.7681159420289855,
+      "support": 16.0
+    },
+    "weighted avg": {
+      "precision": 0.90625,
+      "recall": 0.8125,
+      "f1-score": 0.8315217391304348,
+      "support": 16.0
+    }
+  }
+}

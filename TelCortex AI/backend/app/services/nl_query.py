@@ -1,7 +1,6 @@
 import re
 import json
 import logging
-import httpx
 from flask import current_app
 from sqlalchemy import func, desc
 from app.extensions import db
@@ -127,48 +126,29 @@ def llm_query(question: str, api_key: str) -> dict:
 
     system_msg = _NLQ_SYSTEM_PROMPT.format(snapshot=json.dumps(snapshot, indent=2))
 
-    client = httpx.Client(timeout=30.0)
     try:
-        response = client.post(
-            current_app.config["GROQ_API_URL"],
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": current_app.config["GROQ_MODEL"],
-                "messages": [
-                    {"role": "system", "content": system_msg},
-                    {"role": "user", "content": question},
-                ],
-                "temperature": 0.3,
-                "max_tokens": 1500,
-                "response_format": {"type": "json_object"},
-            },
-        )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        result = json.loads(content)
-
+        from app.services.llm.provider_factory import get_llm_provider
+        provider = get_llm_provider(dict(current_app.config))
+        raw = provider.generate(system_prompt=system_msg, user_prompt=question)
+        result = json.loads(raw)
         result.setdefault("answer", "Analysis complete.")
         result.setdefault("data", {})
         result.setdefault("type", "general")
         result.setdefault("suggested_followups", [])
         result["engine"] = "llm"
         return result
-    finally:
-        client.close()
+    except Exception as e:
+        logger.warning("NL query LLM call failed: %s", e)
+        raise
 
 
 def process_query(question: str) -> dict:
     question_lower = question.lower().strip()
 
-    groq_key = current_app.config.get("GROQ_API_KEY", "")
-    if groq_key:
-        try:
-            return llm_query(question, groq_key)
-        except Exception as e:
-            logger.warning("LLM query failed, falling back to rule-based: %s", e)
+    try:
+        return llm_query(question, api_key="")
+    except Exception as e:
+        logger.warning("LLM query failed, falling back to rule-based: %s", e)
 
     for pattern, handler_name in QUERY_PATTERNS:
         if re.search(pattern, question_lower):

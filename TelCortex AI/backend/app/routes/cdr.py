@@ -1,6 +1,7 @@
 import io
 import csv
 import uuid
+import time
 import logging
 from datetime import datetime
 from flask import Blueprint, request, current_app
@@ -265,23 +266,36 @@ def reset_data():
     from app.models.network_metric import NetworkMetric
     from app.models.subscriber_profile import SubscriberProfile
     from app.models.ticket import Ticket
+    from app.models.churn_ml_models import SubscriberChurnScore, ModelMetrics
+    from app.services.churn_scoring_service import _set_cached_model
 
     stream_simulator.stop()
 
-    try:
-        Ticket.query.delete()
-        AgentResult.query.delete()
-        Alert.query.delete()
-        NetworkMetric.query.delete()
-        SubscriberProfile.query.delete()
-        CDRRecord.query.delete()
-        db.session.commit()
-        logger.info("All data reset successfully")
-        return api_response(message="All data cleared successfully")
-    except Exception as e:
-        logger.exception("Reset failed")
-        db.session.rollback()
-        return api_response(message="Reset failed", error=str(e), status=500)
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            db.session.rollback()
+            Ticket.query.delete()
+            AgentResult.query.delete()
+            Alert.query.delete()
+            NetworkMetric.query.delete()
+            SubscriberProfile.query.delete()
+            CDRRecord.query.delete()
+            SubscriberChurnScore.query.delete()
+            ModelMetrics.query.delete()
+            db.session.commit()
+            _set_cached_model(None, None)
+            logger.info("All data reset successfully (including churn model)")
+            return api_response(message="All data cleared successfully")
+        except Exception as e:
+            last_err = e
+            db.session.rollback()
+            if attempt < 3:
+                logger.warning("Reset attempt %d/3 failed (database locked?), retrying in 2s…", attempt)
+                time.sleep(2)
+
+    logger.exception("Reset failed after 3 attempts")
+    return api_response(message="Reset failed", error=str(last_err), status=500)
 
 
 @cdr_bp.route("/stats", methods=["GET"])

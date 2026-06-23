@@ -26,13 +26,13 @@ function id() {
 }
 
 const PROMPTS = [
+  "What is our current executive risk score?",
+  "What is the churn exposure right now?",
+  "Summarize active forecasts and their confidence.",
+  "What is the estimated revenue impact?",
+  "What is the multi-agent consensus decision?",
   "Why is operational risk increasing?",
-  "Which telecom cluster is most unstable?",
-  "What is causing QoS degradation?",
-  "How many subscribers are currently at risk?",
-  "What is the projected business impact?",
   "Which incidents need immediate executive attention?",
-  "What recovery strategy has the highest stabilization probability?",
 ];
 
 export default function ExecutiveCopilotPage() {

@@ -6,6 +6,7 @@ from app.extensions import db
 from app.models.alert import Alert
 from app.services.action_engine import evaluate_actions
 from app.services.command_center_service import build_command_center_snapshot
+from app.services.forecast_audit_service import get_forecast_audit_service
 from app.services.executive_copilot_service import (
     sanitize_message,
     synthesize_copilot_response,
@@ -118,6 +119,29 @@ def run_on_active_alerts():
     )
 
 
+@command_center_bp.route("/validation-status", methods=["GET"])
+def validation_status():
+    """Per-section validation dashboard — sourced from ValidationService."""
+    try:
+        operator_id = request.args.get("operator_id", "default")
+        snapshot = build_command_center_snapshot(operator_id)
+        data = snapshot.get("validation_status")
+        if not data:
+            from app.services.validation_service import get_validation_service
+            data = get_validation_service().build_command_center_validation_status(
+                domain_predictions=snapshot.get("domain_predictions") or {},
+                predictive_insights=snapshot.get("predictive_insights") or [],
+                multi_agent_orchestration=snapshot.get("multi_agent_orchestration") or {},
+                business_impact_simulation=snapshot.get("business_impact_simulation") or {},
+                executive_risk=snapshot.get("executive_risk") or {},
+                generated_at=snapshot.get("generated_at"),
+            )
+        return api_response(data=data)
+    except Exception as e:
+        logger.exception("validation status failed")
+        return api_response(message="Validation status failed", status=500, error=str(e))
+
+
 @command_center_bp.route("/snapshot", methods=["GET"])
 def snapshot():
     """Unified AI Command Center payload: incidents, executive risk, actions, predictions."""
@@ -127,6 +151,40 @@ def snapshot():
     except Exception as e:
         logger.exception("command_center snapshot failed")
         return api_response(message="Command Center aggregation failed", status=500, error=str(e))
+
+
+@command_center_bp.route("/forecast-audit", methods=["GET"])
+def forecast_audit_list():
+    """Audit trail for all predictive insights in the current Command Center snapshot."""
+    try:
+        operator_id = request.args.get("operator_id", "default")
+        snapshot = build_command_center_snapshot(operator_id)
+        svc = get_forecast_audit_service()
+        trail = svc.build_audit_trail(operator_id, snapshot)
+        return api_response(data={
+            "generated_at": snapshot.get("generated_at"),
+            "count": len(trail),
+            "forecasts": trail,
+        })
+    except Exception as e:
+        logger.exception("forecast audit list failed")
+        return api_response(message="Forecast audit failed", status=500, error=str(e))
+
+
+@command_center_bp.route("/forecast-audit/<forecast_id>", methods=["GET"])
+def forecast_audit_detail(forecast_id: str):
+    """Single forecast audit record by insight id."""
+    try:
+        operator_id = request.args.get("operator_id", "default")
+        snapshot = build_command_center_snapshot(operator_id)
+        svc = get_forecast_audit_service()
+        record = svc.get_forecast_audit(forecast_id, operator_id, snapshot)
+        if not record:
+            return api_response(message=f"Forecast not found: {forecast_id}", status=404)
+        return api_response(data=record)
+    except Exception as e:
+        logger.exception("forecast audit detail failed for %s", forecast_id)
+        return api_response(message="Forecast audit failed", status=500, error=str(e))
 
 
 @command_center_bp.route("/copilot", methods=["POST"])

@@ -42,27 +42,38 @@ class NotificationService:
     def send_email(self, to: list[str], subject: str, body_html: str):
         host = self._get_config("SMTP_HOST")
         port = int(self._get_config("SMTP_PORT", "587") or "587")
-        user = self._get_config("SMTP_USER")
-        password = self._get_config("SMTP_PASSWORD")
+        user = self._get_config("SMTP_USER", "")
+        password = self._get_config("SMTP_PASSWORD", "")
+        from_addr = self._get_config("SMTP_FROM", "") or user
 
-        if not host or not user:
-            logger.debug("Email skipped — SMTP not configured")
+        if not host:
+            logger.debug("Email skipped — SMTP_HOST not configured")
+            return False
+
+        if not from_addr:
+            logger.debug("Email skipped — neither SMTP_FROM nor SMTP_USER is set")
             return False
 
         def _send():
             try:
                 msg = MIMEMultipart("alternative")
                 msg["Subject"] = subject
-                msg["From"] = user
+                msg["From"] = from_addr
                 msg["To"] = ", ".join(to)
                 msg.attach(MIMEText(body_html, "html"))
 
                 with smtplib.SMTP(host, port, timeout=10) as server:
                     server.ehlo()
-                    server.starttls()
-                    server.ehlo()
-                    server.login(user, password)
-                    server.sendmail(user, to, msg.as_string())
+                    # Only attempt TLS + login when credentials are provided
+                    # (port 25 internal relays typically don't use TLS or auth)
+                    if user and password:
+                        try:
+                            server.starttls()
+                            server.ehlo()
+                        except smtplib.SMTPException:
+                            pass  # relay doesn't support STARTTLS — continue plain
+                        server.login(user, password)
+                    server.sendmail(from_addr, to, msg.as_string())
 
                 logger.info("Email sent to %s: %s", to, subject)
             except Exception:

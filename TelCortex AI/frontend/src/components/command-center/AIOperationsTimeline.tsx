@@ -3,6 +3,7 @@
 import { GitBranch, Radar, Shield, Wrench, CheckCircle2 } from "lucide-react";
 import type { TimelineEvent } from "@/lib/command-center-types";
 import ConfidenceBar from "./ConfidenceBar";
+import ProvenanceTrigger from "./ProvenanceTrigger";
 
 const PHASE_META: Record<
   string,
@@ -65,6 +66,7 @@ export default function AIOperationsTimeline({ events }: { events: TimelineEvent
                       <span className="text-[9px] font-mono text-teal-400/80 shrink-0">
                         {(ev.confidence * 100).toFixed(0)}%
                       </span>
+                      <ProvenanceTrigger id={`impact.timeline.${i}`} size="xs" />
                     </div>
                   </div>
                 </li>

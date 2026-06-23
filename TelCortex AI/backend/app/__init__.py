@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from flask import Flask, jsonify
 from app.config import Config
 from app.extensions import db, socketio, cors, limiter, jwt
@@ -50,6 +50,13 @@ def create_app(config_class=Config):
     from app.routes.sim import sim_bp
     from app.routes.command_center import command_center_bp
     from app.routes.operators import operators_bp
+    from app.routes.churn import churn_bp
+    from app.routes.congestion import congestion_bp
+    from app.routes.unified_analysis import unified_analysis_bp
+    from app.routes.llm_health import llm_health_bp
+    from app.routes.predictions import predictions_bp
+    from app.routes.model_health import model_health_bp
+    from app.routes.retention_campaigns import retention_bp
 
     app.register_blueprint(cdr_bp, url_prefix="/api/cdr")
     app.register_blueprint(agents_bp, url_prefix="/api/agents")
@@ -69,6 +76,13 @@ def create_app(config_class=Config):
     app.register_blueprint(sim_bp, url_prefix="/api/sim")
     app.register_blueprint(command_center_bp, url_prefix="/api/command-center")
     app.register_blueprint(operators_bp, url_prefix="/api/operators")
+    app.register_blueprint(churn_bp, url_prefix="/api/churn")
+    app.register_blueprint(congestion_bp, url_prefix="/api/congestion")
+    app.register_blueprint(unified_analysis_bp, url_prefix="/api/unified-analysis")
+    app.register_blueprint(llm_health_bp, url_prefix="/api/llm")
+    app.register_blueprint(predictions_bp, url_prefix="/api/predictions")
+    app.register_blueprint(model_health_bp, url_prefix="/api/model-health")
+    app.register_blueprint(retention_bp, url_prefix="/api/retention")
 
     from app.sockets import events as _events  # noqa: F841
 
@@ -77,6 +91,24 @@ def create_app(config_class=Config):
         return {"status": "healthy", "service": "TelCortex-ai"}
 
     with app.app_context():
+        # Apply LLM rate-limiter config (must run before any agent calls)
+        from app.agents.base import _configure_rate_limiter
+        _configure_rate_limiter(
+            max_concurrent=app.config.get("LLM_CONCURRENCY", 1),
+            min_gap=app.config.get("LLM_MIN_GAP_SECONDS", 4.0),
+        )
+        app.logger.info(
+            "LLM rate-limiter: concurrency=%d, min_gap=%.1fs (~%d req/min)",
+            app.config.get("LLM_CONCURRENCY", 1),
+            app.config.get("LLM_MIN_GAP_SECONDS", 4.0),
+            int(60 / max(app.config.get("LLM_MIN_GAP_SECONDS", 4.0), 0.1)),
+        )
+
+        # Import ML model tables so they are included in create_all()
+        from app.models import churn_ml_models as _churn_models  # noqa: F401
+        from app.models import congestion_models as _cong_models  # noqa: F401
+        from app.models import model_health as _model_health  # noqa: F401
+        from app.models import retention_campaign as _retention  # noqa: F401
         db.create_all()
         _apply_migrations(app)
         from app.services.agent_config_service import seed_defaults
@@ -106,6 +138,28 @@ def create_app(config_class=Config):
         except Exception:
             app.logger.exception("Tower geo sync skipped at startup")
 
+        # Warm the churn ML model cache â silent fail if no model trained yet
+        try:
+            from app.services.churn_scoring_service import load_model_on_startup
+            load_model_on_startup()
+        except Exception:
+            app.logger.info("Churn model warm-up skipped (no model trained yet)")
+
+        # Warm the congestion forecasting model cache
+        try:
+            from app.services.congestion_service import load_models_on_startup
+            load_models_on_startup()
+        except Exception:
+            app.logger.info("Congestion model warm-up skipped (no model trained yet)")
+
+        # Populate the unified model_health table from existing churn metrics
+        try:
+            from app.services.model_health_service import get_model_health_service
+            mh_result = get_model_health_service().auto_populate()
+            app.logger.info("Model health auto-populate: %s", mh_result)
+        except Exception:
+            app.logger.info("Model health auto-populate skipped at startup")
+
     return app
 
 
@@ -123,6 +177,31 @@ def _apply_migrations(app):
         ("alerts", "resolution_note", "TEXT"),
         ("tickets", "acknowledged_at", "DATETIME"),
         ("tickets", "acknowledged_by", "VARCHAR(50)"),
+        # model_metrics CV + threshold + report columns
+        ("model_metrics", "cv_roc_auc_mean",       "FLOAT"),
+        ("model_metrics", "cv_roc_auc_std",        "FLOAT"),
+        ("model_metrics", "cv_f1_mean",            "FLOAT"),
+        ("model_metrics", "cv_f1_std",             "FLOAT"),
+        ("model_metrics", "optimal_threshold",     "FLOAT DEFAULT 0.5"),
+        ("model_metrics", "feature_importances",   "TEXT"),
+        ("model_metrics", "confusion_matrix",      "TEXT"),
+        ("model_metrics", "classification_report", "TEXT"),
+        ("model_metrics", "algorithm",             "VARCHAR(30) DEFAULT 'xgboost'"),
+        # congestion forecasting tables (additive migrations)
+        ("tower_congestion_forecasts", "current_packet_loss_pct", "FLOAT"),
+        ("tower_congestion_forecasts", "top_drivers",             "TEXT"),
+        ("congestion_model_versions",  "congestion_auc",          "FLOAT"),
+        # subscriber_churn_scores missing columns
+        ("subscriber_churn_scores", "operator_id",       "VARCHAR(50) DEFAULT 'default'"),
+        ("subscriber_churn_scores", "retention_action",  "VARCHAR(30)"),
+        ("subscriber_churn_scores", "shap_top_drivers",  "TEXT"),
+        ("subscriber_churn_scores", "feature_snapshot",  "TEXT"),
+        ("subscriber_churn_scores", "model_version",     "VARCHAR(20)"),
+        # LLM-first architecture audit columns
+        ("agent_results", "engine",          "VARCHAR(30) DEFAULT 'rule_based'"),
+        ("agent_results", "fallback_reason", "TEXT"),
+        ("agent_results", "llm_latency_ms",  "INTEGER DEFAULT 0"),
+        ("agent_results", "rule_latency_ms", "INTEGER DEFAULT 0"),
         # Multi-operator tenancy
         ("cdr_records",        "operator_id", "VARCHAR(50) DEFAULT 'default'"),
         ("agent_results",      "operator_id", "VARCHAR(50) DEFAULT 'default'"),
@@ -132,7 +211,9 @@ def _apply_migrations(app):
         ("tickets",            "operator_id", "VARCHAR(50) DEFAULT 'default'"),
         ("actions",            "operator_id", "VARCHAR(50) DEFAULT 'default'"),
         ("sim_cards",          "operator_id", "VARCHAR(50) DEFAULT 'default'"),
-        ("field_dispatches",   "operator_id", "VARCHAR(50) DEFAULT 'default'"),
+        ("field_dispatches",   "operator_id",       "VARCHAR(50) DEFAULT 'default'"),
+        ("field_dispatches",   "technician_email",  "VARCHAR(120)"),
+        ("field_dispatches",   "email_sent_at",     "DATETIME"),
     ]
     with db.engine.connect() as conn:
         for table, column, col_type in migrations:

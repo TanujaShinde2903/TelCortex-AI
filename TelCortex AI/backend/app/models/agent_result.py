@@ -17,6 +17,11 @@ class AgentResult(db.Model):
     processing_time_ms = db.Column(db.Integer, default=0)
     batch_id = db.Column(db.String(36), nullable=True, index=True)
     operator_id = db.Column(db.String(50), nullable=False, default="default", index=True)
+    # LLM-first architecture audit fields
+    engine = db.Column(db.String(30), nullable=True, default="rule_based")
+    fallback_reason = db.Column(db.Text, nullable=True)
+    llm_latency_ms = db.Column(db.Integer, default=0)
+    rule_latency_ms = db.Column(db.Integer, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -32,5 +37,9 @@ class AgentResult(db.Model):
             "recommendations": self.recommendations,
             "processing_time_ms": self.processing_time_ms,
             "batch_id": self.batch_id,
+            "engine": self.engine,
+            "fallback_reason": self.fallback_reason,
+            "llm_latency_ms": self.llm_latency_ms or 0,
+            "rule_latency_ms": self.rule_latency_ms or 0,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

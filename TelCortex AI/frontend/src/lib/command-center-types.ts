@@ -1,3 +1,5 @@
+import type { ValidationStatusDashboard } from "@/lib/validation-status-types";
+
 export interface ImpactAxes {
   operational_impact: number;
   customer_impact: number;
@@ -30,6 +32,52 @@ export interface DegradationZone {
   zone: string;
 }
 
+export interface DomainValidation {
+  validated: boolean;
+  confidence: number;
+  validated_at?: string;
+  warnings?: string[];
+  errors?: string[];
+}
+
+export interface DomainPrediction {
+  domain: string;
+  probability: number;
+  risk_level: string;
+  source: string;
+  confidence: number;
+  timestamp: string;
+  model_version: string;
+  status?: string;
+  validation?: DomainValidation;
+  drivers?: string[];
+  details?: Record<string, unknown>;
+}
+
+export type DomainPredictions = Record<string, DomainPrediction>;
+
+export interface ContributingDomain {
+  domain: string;
+  probability: number;
+  weight: number;
+  contribution: number;
+  risk_level: string;
+  source: string;
+  confidence: number;
+  model_version: string;
+  validated: boolean;
+}
+
+export interface MetricProvenancePayload {
+  value: string;
+  source: string;
+  model_name: string;
+  model_version: string;
+  validated: boolean | null;
+  confidence: number | null;
+  generated_at: string | null;
+}
+
 export interface ExecutiveRisk {
   operational_risk_score: number;
   business_impact_severity: string;
@@ -39,6 +87,11 @@ export interface ExecutiveRisk {
   sla_penalty_exposure: number;
   open_incident_tickets: number;
   service_degradation_zones: DegradationZone[];
+  source?: string;
+  confidence?: number;
+  timestamp?: string;
+  contributing_domains?: ContributingDomain[];
+  revenue_exposure_estimate?: RevenueExposureEstimate;
 }
 
 export interface RecommendedAction {
@@ -52,6 +105,14 @@ export interface RecommendedAction {
   priority_tier?: string;
 }
 
+export interface ForecastMetadata {
+  prediction_source: string;
+  forecast_methodology: string;
+  is_ml: boolean;
+  confidence_pct: number;
+  top_drivers: string[];
+}
+
 export interface PredictiveInsight {
   id: string;
   horizon_minutes: number;
@@ -61,6 +122,30 @@ export interface PredictiveInsight {
   prediction_type?: string;
   drivers?: string[];
   probability_pct?: number;
+  forecast_origin?: "ml" | "heuristic";
+  generated_at?: string;
+  forecast_metadata?: ForecastMetadata;
+  provenance?: MetricProvenancePayload;
+}
+
+export interface RevenueExposureEstimateInputs {
+  affected_subscribers: number;
+  arpu_inr_monthly_estimate: number;
+  churn_exposure_pct: number;
+  projection_window_hours: number;
+  event_volume_multiplier: number;
+  annualization_months: number;
+}
+
+export interface RevenueExposureEstimate {
+  label: string;
+  display_inr: string;
+  raw_inr: number;
+  is_estimate: boolean;
+  disclaimer: string;
+  inputs: RevenueExposureEstimateInputs;
+  formula_short: string;
+  formula_expression: string;
 }
 
 export interface BusinessImpactSimulation {
@@ -72,6 +157,8 @@ export interface BusinessImpactSimulation {
   operational_risk_amplification: number;
   narrative: string;
   model_confidence: number;
+  provenance?: MetricProvenancePayload;
+  revenue_exposure_estimate?: RevenueExposureEstimate;
 }
 
 export interface TimelineEvent {
@@ -105,6 +192,28 @@ export interface DivergentIntel {
   agents: string[];
   note: string;
   tension_score: number;
+}
+
+export interface AgentVote {
+  agent_id: string;
+  agent_name: string;
+  vote: "Escalate" | "Monitor";
+  escalation_active: boolean;
+  confidence?: number;
+  contributing?: boolean;
+  activity_score?: number;
+}
+
+export interface ConsensusDetails {
+  consensus_pct: number;
+  unified_confidence_pct: number;
+  agents_agreeing: number;
+  agents_total: number;
+  decision: string;
+  agent_votes: AgentVote[];
+  confidence_spread?: number;
+  escalate_count?: number;
+  monitor_count?: number;
 }
 
 export interface ConsensusPayload {
@@ -141,6 +250,7 @@ export interface MultiAgentOrchestration {
   agents: OrchestrationAgent[];
   collaboration_edges: CollaborationEdge[];
   consensus: ConsensusPayload;
+  consensus_details?: ConsensusDetails;
   unified_decision: UnifiedDecision;
   executive_ai_summary: ExecutiveAISummary;
   orchestration_meta: OrchestrationMeta;
@@ -149,6 +259,8 @@ export interface MultiAgentOrchestration {
 export interface CommandCenterSnapshot {
   generated_at: string;
   metrics_summary: Record<string, unknown>;
+  domain_predictions?: Record<string, DomainPrediction>;
+  validation_status?: ValidationStatusDashboard;
   incident_intelligence: IncidentIntelItem[];
   executive_risk: ExecutiveRisk;
   recommended_actions: RecommendedAction[];

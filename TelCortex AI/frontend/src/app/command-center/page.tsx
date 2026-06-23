@@ -13,6 +13,7 @@ import {
 import CommandCenterHero from "@/components/command-center/CommandCenterHero";
 import LiveIncidentIntelligence from "@/components/command-center/LiveIncidentIntelligence";
 import ExecutiveRiskPanel from "@/components/command-center/ExecutiveRiskPanel";
+import ExecutiveRiskBreakdown from "@/components/command-center/ExecutiveRiskBreakdown";
 import AIRecommendedActions from "@/components/command-center/AIRecommendedActions";
 import PredictiveNetworkPanel from "@/components/command-center/PredictiveNetworkPanel";
 import BusinessImpactSimulationPanel from "@/components/command-center/BusinessImpactSimulation";
@@ -20,7 +21,10 @@ import AIOperationsTimeline from "@/components/command-center/AIOperationsTimeli
 import OrchestrationStatusStrip from "@/components/command-center/OrchestrationStatusStrip";
 import UnifiedDecisionBanner from "@/components/command-center/UnifiedDecisionBanner";
 import AgentCollaborationMatrix from "@/components/command-center/AgentCollaborationMatrix";
+import ConsensusDetailsPanel from "@/components/command-center/ConsensusDetailsPanel";
+import ValidationStatusDashboard from "@/components/command-center/ValidationStatusDashboard";
 import ExecutiveAISummaryPanel from "@/components/command-center/ExecutiveAISummaryPanel";
+import { resolveConsensusDetails } from "@/lib/consensus-details";
 import StorySection from "@/components/command-center/StorySection";
 import {
   Activity,
@@ -37,6 +41,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useSocketContext } from "@/contexts/SocketContext";
+import { ProvenanceProvider } from "@/contexts/ProvenanceContext";
+import ProvenanceTrigger from "@/components/command-center/ProvenanceTrigger";
 
 /* ─────────────────────────────────────────────────────────── */
 /*  Empty defaults                                             */
@@ -183,6 +189,13 @@ const STEP_CONFIG: Record<
   },
 };
 
+const STEP_PROVENANCE_IDS: Record<StepNum, string[]> = {
+  1: ["step.1.incidents", "step.1.risk_score", "step.1.open_tickets"],
+  2: ["step.2.forecasts", "step.2.top_probability"],
+  3: ["step.3.active_agents", "step.3.consensus"],
+  4: ["step.4.revenue_at_risk", "step.4.timeline_events"],
+};
+
 function StepCard({
   step,
   isActive,
@@ -196,6 +209,7 @@ function StepCard({
 }) {
   const cfg = STEP_CONFIG[step];
   const Icon = cfg.Icon;
+  const provIds = STEP_PROVENANCE_IDS[step];
 
   return (
     <button
@@ -233,9 +247,12 @@ function StepCard({
 
       {/* Stats */}
       <div className="space-y-1.5">
-        {stats.map((s) => (
+        {stats.map((s, i) => (
           <div key={s.label} className="flex items-center justify-between gap-2">
-            <span className="text-[9px] text-muted-foreground truncate">{s.label}</span>
+            <span className="text-[9px] text-muted-foreground truncate flex items-center gap-0.5">
+              {s.label}
+              {provIds[i] && <ProvenanceTrigger id={provIds[i]} size="xs" />}
+            </span>
             <span className={`text-[11px] font-bold tabular-nums shrink-0 ${isActive ? cfg.iconColor : "text-foreground/70"}`}>
               {s.value}
             </span>
@@ -317,6 +334,7 @@ export default function CommandCenterPage() {
 
   const data = snapshot ?? EMPTY;
   const orch = data.multi_agent_orchestration ?? EMPTY_ORCH;
+  const consensusDetails = resolveConsensusDetails(orch);
 
   const exportLabel = data.generated_at
     ? new Date(data.generated_at.replace(/Z$/, "")).toLocaleString()
@@ -362,6 +380,7 @@ export default function CommandCenterPage() {
   }
 
   return (
+    <ProvenanceProvider snapshot={data}>
     <div className="max-w-[1680px] mx-auto px-4 md:px-6 space-y-6 md:space-y-8 pb-14">
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -423,6 +442,11 @@ export default function CommandCenterPage() {
 
       <CommandCenterHero generatedAt={data.generated_at || null} />
 
+      {/* Validation status — all four Command Center sections */}
+      <div className="rounded-2xl border border-border/25 bg-card/10 p-4 md:p-5">
+        <ValidationStatusDashboard dashboard={data.validation_status} />
+      </div>
+
       {/* Live orchestration block */}
       <div
         key={data.generated_at || "loading"}
@@ -480,6 +504,7 @@ export default function CommandCenterPage() {
                     slaCompliance={data.sla_headline?.overall_compliance}
                     slaHeadline={data.sla_headline}
                   />
+                  <ExecutiveRiskBreakdown risk={data.executive_risk} />
                   <AIRecommendedActions actions={data.recommended_actions} executiveMode={executiveMode} />
                 </div>
               </div>
@@ -517,6 +542,10 @@ export default function CommandCenterPage() {
                   </p>
                 )}
               </div>
+
+              {consensusDetails && (
+                <ConsensusDetailsPanel details={consensusDetails} />
+              )}
 
               <div className="grid grid-cols-1 xl:grid-cols-5 gap-6 md:gap-8">
                 <div className="xl:col-span-2">
@@ -570,5 +599,6 @@ export default function CommandCenterPage() {
         </Link>
       </div>
     </div>
+    </ProvenanceProvider>
   );
 }

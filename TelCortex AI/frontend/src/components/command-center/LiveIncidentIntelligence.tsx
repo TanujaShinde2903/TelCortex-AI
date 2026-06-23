@@ -6,6 +6,7 @@ import type { IncidentIntelItem } from "@/lib/command-center-types";
 import SeverityBadge from "./SeverityBadge";
 import PriorityTierBadge from "./PriorityTierBadge";
 import { API_URL } from "@/lib/utils";
+import ProvenanceTrigger from "./ProvenanceTrigger";
 
 /* ── Axis definitions ─────────────────────────────────────── */
 const AXES: { key: keyof NonNullable<IncidentIntelItem["impact_axes"]>; label: string }[] = [
@@ -170,9 +171,10 @@ function IncidentCard({ item, executiveMode, idx }: {
             {item.agent_type.replace(/_/g, " ")}
           </span>
         )}
-        {item.autonomous_priority_score != null && (
-          <span className="ml-auto text-[10px] font-mono text-muted-foreground">
-            score {item.autonomous_priority_score.toFixed(0)}
+        {(item.autonomous_priority_score != null || item.priority_score != null) && (
+          <span className="ml-auto flex items-center gap-0.5 text-[10px] font-mono text-muted-foreground">
+            score {(item.autonomous_priority_score ?? item.priority_score).toFixed(0)}
+            <ProvenanceTrigger id={`detection.incident.${item.id}.priority_score`} size="xs" />
           </span>
         )}
       </div>
@@ -228,6 +230,7 @@ function IncidentCard({ item, executiveMode, idx }: {
               <div className="flex items-center gap-1.5">
                 <ArcRing value={item.priority_confidence} color={confColor(item.priority_confidence)} />
                 <span className="text-[9px] text-muted-foreground">confidence</span>
+                <ProvenanceTrigger id={`detection.incident.${item.id}.confidence`} size="xs" />
               </div>
             )}
           </div>
@@ -239,6 +242,7 @@ function IncidentCard({ item, executiveMode, idx }: {
         <div className="flex items-center gap-2 mt-1">
           <ArcRing value={item.priority_confidence} color={confColor(item.priority_confidence)} />
           <span className="text-[10px] text-muted-foreground">{Math.round(item.priority_confidence * 100)}% confidence</span>
+          <ProvenanceTrigger id={`detection.incident.${item.id}.confidence`} size="xs" />
         </div>
       )}
 

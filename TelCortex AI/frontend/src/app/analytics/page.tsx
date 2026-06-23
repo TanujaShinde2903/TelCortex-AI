@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, Database } from "lucide-react";
+import { BarChart3, Database, UserMinus } from "lucide-react";
 import MetricsCharts from "@/components/dashboard/MetricsCharts";
 import AgentStatusCards from "@/components/dashboard/AgentStatusCards";
+import ChurnModelHealth from "@/components/dashboard/ChurnModelHealth";
+import ChurnIntelligence from "@/components/dashboard/ChurnIntelligence";
+
 import CDRTable from "@/components/dashboard/CDRTable";
 import CDRDetail from "@/components/dashboard/CDRDetail";
 import TimeRangeSelector from "@/components/ui/time-range-selector";
@@ -28,6 +31,20 @@ export default function AnalyticsPage() {
       </div>
 
       <AgentStatusCards refreshKey={refreshKey} />
+
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <UserMinus className="h-4 w-4 text-rose-400" />
+          <h3 className="text-sm font-semibold">Churn Intelligence</h3>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold">
+            XGBoost + SHAP
+          </span>
+        </div>
+
+        <ChurnModelHealth refreshKey={refreshKey} />
+        <ChurnIntelligence refreshKey={refreshKey} />
+      </div>
+
       <MetricsCharts refreshKey={refreshKey} timeRangeHours={timeRange} />
 
       <div className="space-y-3">

@@ -1,0 +1,89 @@
+{
+  "version": "xgboost_v1",
+  "algorithm": "xgboost",
+  "trained_at": "2026-06-15T08:02:17.738493Z",
+  "metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "roc_auc": 1.0
+  },
+  "cv_metrics": {
+    "roc_auc_mean": 1.0,
+    "roc_auc_std": 0.0,
+    "f1_mean": 0.9714285714285715,
+    "f1_std": 0.05714285714285716
+  },
+  "optimal_threshold": 0.9835231900215149,
+  "feature_importances": {
+    "total_calls": 0.0,
+    "total_sms": 0.0,
+    "total_data_sessions": 0.0,
+    "avg_call_duration": 0.0027,
+    "avg_billing_amount": 0.0,
+    "avg_quality_score": 0.4106,
+    "avg_signal_strength": 0.0455,
+    "dropped_call_ratio": 0.0,
+    "international_call_ratio": 0.0,
+    "risk_score_avg": 0.0219,
+    "anomaly_count": 0.0,
+    "days_since_last_activity": 0.0,
+    "account_age_days": 0.0,
+    "usage_trend_30d": 0.0,
+    "data_usage_trend_30d": 0.0002,
+    "complaint_count_30d": 0.4411,
+    "recharge_delay_days": 0.0,
+    "arpu": 0.0002,
+    "recent_churn_risk_avg_7d": 0.038,
+    "recent_qos_risk_avg_7d": 0.0398,
+    "quality_trend_slope": 0.0,
+    "signal_trend_slope": 0.0,
+    "call_drop_trend_7d": 0.0
+  },
+  "training_statistics": {
+    "training_samples": 60,
+    "feature_count": 23,
+    "class_distribution": {
+      "pos": 15,
+      "neg": 61
+    }
+  },
+  "confusion_matrix": [
+    [
+      13,
+      0
+    ],
+    [
+      0,
+      3
+    ]
+  ],
+  "classification_report": {
+    "no_churn": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 13.0
+    },
+    "churn": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "accuracy": 1.0,
+    "macro avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 16.0
+    },
+    "weighted avg": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 16.0
+    }
+  }
+}
